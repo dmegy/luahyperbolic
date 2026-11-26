@@ -32,14 +32,18 @@ end
 function m._assert_in_disk(...)
     local points = {...}
     for _, z in ipairs(points) do
-        m._assert(m._in_disk(z), "POINT NOT IN OPEN DISK : " .. complex.__tostring(z))
+        if not m._in_disk(z) then
+            m._error("POINT NOT IN OPEN DISK : " .. complex.__tostring(z))
+        end
     end
 end
 
 function m._assert_in_closed_disk(...)
     local points = {...}
     for _, z in ipairs(points) do
-        m._assert(m._in_closed_disk(z), "POINT NOT IN CLOSED DISK : " .. complex.__tostring(z))
+        if not m._in_closed_disk(z) then
+            m._error("POINT NOT IN CLOSED DISK : " .. complex.__tostring(z))
+        end
     end
 end
 
