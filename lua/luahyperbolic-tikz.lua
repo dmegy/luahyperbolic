@@ -65,14 +65,13 @@ local min = math.min
 local max = math.max
 local sin = math.sin
 local cos = math.cos
-local atan2 = math.atan2
+local atan2 = math.atan -- Lua 5.3+: math.atan(y, x); math.atan2 was removed
 local exp = math.exp
 local log = math.log
 local sqrt = math.sqrt
 local abs = math.abs
-local sinh = math.sinh
-local cosh = math.cosh
-local tanh = math.tanh
+
+local tanh = core._tanh
 
 
 local function euclidean_circumcenter(a, b, c)

@@ -34,21 +34,7 @@ local exp = math.exp
 local log = math.log
 local sqrt = math.sqrt
 local abs = math.abs
-local sinh = math.sinh
-local cosh = math.cosh
-local tanh = math.tanh
 
-local atanh = function(x)
-    return 0.5 * log((1 + x) / (1 - x))
-end
-
-local acosh = function(x)
-    return log(x + sqrt(x*x - 1))
-end
-
-local asinh = function(x)
-    return log(x + sqrt(x*x + 1))
-end
 
 
 

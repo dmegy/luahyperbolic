@@ -67,43 +67,40 @@ local min = math.min
 local max = math.max
 local sin = math.sin
 local cos = math.cos
---local atan2 = math.atan2
 local exp = math.exp
 local log = math.log
 local sqrt = math.sqrt
 local abs = math.abs
-local sinh = function(x)
-	return (exp(x) - exp(-x)) / 2
-end
 
-local cosh = function(x)
-	return (exp(x) + exp(-x)) / 2
-end
+
+
+
+-- Hyperbolic functions. math.sinh, math.cosh and math.tanh were removed in
+-- Lua 5.3 (LuaTeX keeps them only through a compatibility option), so the
+-- library defines the ones it needs, using only standard Lua 5.3/5.4 math.
 
 local tanh = function(x)
-	return sinh(x) / cosh(x)
+	-- tanh(x) rounds to +-1 in double precision for |x| > 20;
+	-- computing exp(2x) further would overflow (inf/inf = nan)
+	if x > 20 then
+		return 1
+	elseif x < -20 then
+		return -1
+	end
+	local e = exp(2 * x)
+	return (e - 1) / (e + 1)
 end
-
 
 local atanh = function(x)
 	return 0.5 * log((1 + x) / (1 - x))
 end
 
 local acosh = function(x)
-    return log(x + sqrt(x*x - 1))
+	return log(x + sqrt(x * x - 1))
 end
 
-local asinh = function(x)
-    return log(x + sqrt(x*x + 1))
-end
-
--- public versions :
--- m.cosh = cosh
--- m.sinh = sinh
--- m.tanh = tanh
--- m.acosh = acosh
--- m.asinh = asinh
--- m.atanh = atanh
+-- internal, shared with luahyperbolic-tikz
+m._tanh = tanh
 
 
 

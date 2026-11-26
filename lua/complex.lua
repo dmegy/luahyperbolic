@@ -21,7 +21,7 @@ m.__index = m
 
 local sin = math.sin
 local cos = math.cos
-local atan2 = math.atan2
+local atan2 = math.atan -- Lua 5.3+: math.atan(y, x); math.atan2 was removed
 local exp = math.exp
 local log = math.log
 local sqrt = math.sqrt
