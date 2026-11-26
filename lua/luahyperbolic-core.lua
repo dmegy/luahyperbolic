@@ -123,8 +123,11 @@ end
 -- ==== EUCLIDEAN HELPERS
 
 local euclid = {}
+
 function euclid.interCC(c1, r1, c2, r2)
-	local d = complex.abs(c2 - c1)
+	-- intersection of the circles (c1, r1) and (c2, r2)
+	local dx, dy = c2.re - c1.re, c2.im - c1.im
+	local d = sqrt(dx * dx + dy * dy)
 	if d < m.EPS then
 		return nil
 	end -- même si même rayon
@@ -133,37 +136,70 @@ function euclid.interCC(c1, r1, c2, r2)
 		return nil -- no intersection
 	end
 
+	-- signed distance from c1, along c1 -> c2, to the common chord
+	local a = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+	local ux, uy = dx / d, dy / d
+	local px, py = c1.re + a * ux, c1.im + a * uy
+
 	if abs(d - (r1 + r2)) < m.EPS or abs(d - abs(r1 - r2)) < m.EPS then
-		local p = c1 + (c2 - c1) * (r1 / d)
+		local p = complex(px, py) -- tangent circles: single contact point
 		return p, p
 	end
 
-	local a = (r1 ^ 2 - r2 ^ 2 + d ^ 2) / (2 * d)
-	local h = sqrt(max(r1 ^ 2 - a ^ 2, 0))
-	local p_mid = c1 + ((c2 - c1) / d) * a
-	local offset = complex(-(c2.im - c1.im) / d * h, (c2.re - c1.re) / d * h)
-
-	return p_mid + offset, p_mid - offset
+	local h = sqrt(max(r1 * r1 - a * a, 0))
+	return complex(px - h * uy, py + h * ux), complex(px + h * uy, py - h * ux)
 end
 
 function euclid.interLC(z1, z2, c0, r)
-	local dir = z2 - z1
-	local f = z1 - c0
-	local a = complex.abs2(dir)
-	local b = 2 * (f.re * dir.re + f.im * dir.im)
-	local c = complex.abs2(f) - r * r
+	-- intersection of the line (z1 z2) with the circle (c0, r).
+	-- The points z1 + t (z2 - z1) are returned by decreasing t:
+	-- the first one lies further along the direction z1 -> z2.
+	local dx, dy = z2.re - z1.re, z2.im - z1.im
+	local fx, fy = z1.re - c0.re, z1.im - c0.im
+	local a = dx * dx + dy * dy
+	local b = 2 * (fx * dx + fy * dy)
+	local c = fx * fx + fy * fy - r * r
 
 	local disc = b * b - 4 * a * c
 	if disc < -m.EPS then
 		return nil
 	end
-	disc = max(disc, 0)
 
-	local sqrtD = sqrt(disc)
+	local sqrtD = sqrt(max(disc, 0))
 	local t1 = (-b + sqrtD) / (2 * a)
 	local t2 = (-b - sqrtD) / (2 * a)
 
-	return z1 + dir * t1, z1 + dir * t2
+	return complex(z1.re + t1 * dx, z1.im + t1 * dy),
+		complex(z1.re + t2 * dx, z1.im + t2 * dy)
+end
+
+
+function euclid.interLL(a, b, c, d)
+	-- intersection of the lines (ab) and (cd); nil if parallel (or equal)
+	local ux, uy = b.re - a.re, b.im - a.im
+	local vx, vy = d.re - c.re, d.im - c.im
+	local den = ux * vy - uy * vx
+	if abs(den) < m.EPS * sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)) then
+		return nil
+	end
+	local t = ((c.re - a.re) * vy - (c.im - a.im) * vx) / den
+	return complex(a.re + t * ux, a.im + t * uy)
+end
+
+-- ==== KLEIN MODEL (internal) ====
+-- Used only for incidence computations (intersections, endpoints):
+-- in the Klein model, geodesics are straight chords. Inputs and outputs
+-- of the library always stay in the Poincaré disk.
+-- Both maps fix the unit circle (ideal points).
+
+local function to_klein(z)
+	local s = 2 / (1 + z.re * z.re + z.im * z.im)
+	return complex(s * z.re, s * z.im)
+end
+
+local function from_klein(k)
+	local s = 1 / (1 + sqrt(max(0, 1 - k.re * k.re - k.im * k.im)))
+	return complex(s * k.re, s * k.im)
 end
 
 -- ==============================
@@ -283,24 +319,16 @@ function m._geodesic_data(z, w)
 end
 
 function m.endpoints(a, b)
-  a = m._coerce_assert_in_closed_disk(a)
-  b = m._coerce_assert_in_closed_disk(b)
-	m._assert(complex.distinct(a,b), "endpoints : points must be distinct")
-  if abs(complex.det(a,b)) < 100*m.EPS then
-		local dir = (a-b) / complex.abs(a-b)
-		local e1, e2 = -dir, dir
-		return m._ensure_order(e1, a, b, e2)
-  end
-  
-
-	-- should be circle case. rewrite this
-  
-	local g = m._geodesic_data(a, b)
-  assert(g.type=="circle", "endpoints : problem with branch diameter/circle")
-	local c, R = g.center, g.radius
-	local e1, e2 = euclid.interCC(c, R, complex(0, 0), 1)
-	return m._ensure_order(e1, a, b, e2)
+	a, b = m._coerce_assert_in_closed_disk(a, b)
+	m._assert(complex.distinct(a, b), "endpoints : points must be distinct")
+	-- Klein model: the geodesic is the chord through the images of a and b,
+	-- its ends are the ideal endpoints (fixed by the change of model).
+	-- euclid.interLC returns first the end lying beyond b.
+	local ahead, behind = euclid.interLC(to_klein(a), to_klein(b), complex(0, 0), 1)
+	return behind, ahead
 end
+
+
 
 --[[
 function m._same_geodesics(a, b, c, d)
@@ -658,52 +686,21 @@ function m.interCC(c1, r1, c2, r2)
 	return euclid.interCC(C1, R1, C2, R2)
 end
 
+
 function m.interLL(z1, z2, w1, w2)
-	local g1 = m._geodesic_data(z1, z2)
-	local g2 = m._geodesic_data(w1, w2)
-	local is_diam1 = (g1.radius == math.huge)
-	local is_diam2 = (g2.radius == math.huge)
-
-	if is_diam1 and is_diam2 then
-		local u = g1.direction
-		local v = g2.direction
-
-		local dot = u.re * v.re + u.im * v.im
-		if abs(abs(dot) - 1) < m.EPS then
-			return nil
-		end
-
-		return complex(0, 0)
+	z1, z2, w1, w2 = m._coerce_assert_in_closed_disk(z1, z2, w1, w2)
+	m._assert(complex.distinct(z1, z2) and complex.distinct(w1, w2),
+		"interLL: the two points defining a line must be distinct")
+	-- Klein model: geodesics are chords, intersect them
+	local k = euclid.interLL(to_klein(z1), to_klein(z2), to_klein(w1), to_klein(w2))
+	if k == nil or complex.abs2(k) >= 1 then
+		return nil -- same line, or ultraparallel
 	end
-
-	if is_diam1 and not is_diam2 then
-		local line_p1 = complex(0, 0)
-		local line_p2 = g1.direction
-		return euclid.interLC(line_p1, line_p2, g2.center, g2.radius)
+	local p = from_klein(k)
+	if not m._in_disk(p) then
+		return nil -- common ideal point: asymptotically parallel
 	end
-
-	if not is_diam1 and is_diam2 then
-		local line_p1 = complex(0, 0)
-		local line_p2 = g2.direction
-		return euclid.interLC(line_p1, line_p2, g1.center, g1.radius)
-	end
-
-	local p1, p2 = euclid.interCC(g1.center, g1.radius, g2.center, g2.radius)
-
-	if not p1 then
-		return nil
-	end
-
-	local inside1 = m._in_disk(p1)
-	local inside2 = m._in_disk(p2)
-
-	if inside1 and not inside2 then
-		return p1
-	elseif inside2 and not inside1 then
-		return p2
-	else
-		return nil
-	end
+	return p
 end
 
 ----------------------------------
