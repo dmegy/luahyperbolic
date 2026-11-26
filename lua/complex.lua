@@ -266,10 +266,6 @@ function m:isNot(w, eps)
 	return not m.isClose(self, w, eps)
 end
 
--- Integer check, no tolerance
-function m:isInteger()
-    return self.im == 0 and self.re % 1 == 0
-end
 
 --- Test whether imaginary part is approx. zero (method form).
 function m:isReal(eps)
@@ -281,16 +277,6 @@ end
 function m:isImag(eps)
 	eps = eps or m.EPS
 	return abs(self.re) <= eps
-end
-
--- Integer check with tolerance
-function m:isNearInteger(eps)
-    eps = eps or m.EPS
-    if abs(self.im) > eps then
-        return false
-    end
-    local nearest = math.floor(self.re + 0.5)
-    return abs(self.re - nearest) <= eps
 end
 
 
@@ -370,59 +356,74 @@ function m.log(z)
 end
 
 
-
--- fast integer power (binary exponentiation)
-local function complex_pow_int(a, n)
-    if n == 0 then
-        return m.new(1, 0)
-    end
-
-    if n < 0 then
-        a = m.new(1, 0) / a
-        n = -n
-    end
-
-    local result = m.new(1, 0)
-    while n > 0 do
-        if n % 2 == 1 then
-            result = result * a
-        end
-        a = a * a
-        n = math.floor(n / 2)
-    end
-
-    return result
+--- Principal square root.
+-- More accurate than z^0.5 (no exp/log): sqrt(-4) is exactly 2i.
+-- Branch cut on the negative real axis, consistent with log and ^:
+-- sqrt(-4 + 0i) = 2i, sqrt(-4 - 0i) = -2i (signed zero).
+function m.sqrt(z)
+	z = tocomplex(z)
+	local x, y = z.re, z.im
+	if x == 0 and y == 0 then
+		return m.new(0, 0)
+	end
+	local r = m.abs(z)
+	if x >= 0 then
+		local t = sqrt((r + x) / 2)
+		return m.new(t, y / (2 * t))
+	end
+	-- x < 0: compute the imaginary part first to avoid cancellation
+	local t = sqrt((r - x) / 2)
+	if y < 0 or (y == 0 and 1 / y < 0) then
+		t = -t
+	end
+	return m.new(y / (2 * t), t)
 end
 
+
+-- fast integer power (binary exponentiation), n is an integer-valued number
+local function complex_pow_int(a, n)
+	if n < 0 then
+		a = m.new(1, 0) / a -- errors if a == 0
+		n = -n
+	end
+	local result = m.new(1, 0)
+	while n > 0 do
+		if n % 2 == 1 then
+			result = result * a
+		end
+		a = a * a
+		n = n // 2
+	end
+	return result
+end
+
+local function is_integer_number(x)
+	return type(x) == "number" and x == math.floor(x) and x - x == 0 -- excludes inf, nan
+end
+
+--- Power a^b.
+-- Integer exponent (Lua number, or complex with zero imaginary part and
+-- integer real part): exact repeated multiplication.
+-- Otherwise: principal value exp(b * log(a)), with branch cut on the
+-- negative real axis (same convention as Python and C99 cpow).
+-- Zero base: 0^b = 0 if b is real and > 0, 1 if b == 0, error otherwise.
 function m.__pow(a, b)
-    a, b = tocomplex(a), tocomplex(b)
-
-    -- Special cases
-    if a == 0 and b == 0 then
-        return m.ONE
-    end
-    if a == 0 and (b.re < 0 or b.im ~= 0) then
-        error("0 cannot be raised to a negative or complex power")
-    end
-    if a == 0 then
-        return m.ZERO
-    end
-    if b == 0 then
-        return m.ONE
-    end
-
-    if b:isInteger() then
-        return complex_pow_int(a, b.re)
-    end
-
-    -- (approx) integer exponent. Is rounding a good idea ?
-    if b:isNearInteger() then
-		local n = math.floor(b.re + 0.5)  -- round
-		return complex_pow_int(a, n)
-    end
-
-    -- General complex power
-    return m.exp(b * m.log(a))
+	a = tocomplex(a)
+	-- fast path: integer exponent given as a Lua number (most common case)
+	if is_integer_number(b) then
+		return complex_pow_int(a, b)
+	end
+	b = tocomplex(b)
+	if b.im == 0 and is_integer_number(b.re) then
+		return complex_pow_int(a, b.re)
+	end
+	if a.re == 0 and a.im == 0 then
+		if b.re > 0 and b.im == 0 then
+			return m.new(0, 0)
+		end
+		error("complex power: 0 cannot be raised to a negative or complex power")
+	end
+	return m.exp(b * m.log(a))
 end
 
 -----------------------------------------------------------------------
