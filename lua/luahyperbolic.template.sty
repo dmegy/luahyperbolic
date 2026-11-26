@@ -25,6 +25,16 @@
     }\stop
 \fi
 
+% luahyperbolic needs Lua 5.3 or newer (LuaTeX since TeX Live 2019);
+% LuaJITTeX (Lua 5.1) cannot even parse the Lua code of this package.
+\ifnum\directlua{tex.write(math.type and 1 or 0)}=0
+  \PackageError{luahyperbolic}
+    {Lua 5.3 or newer is required}
+    {LuaJITTeX is not supported. Compile with lualatex.}%
+  \expandafter\endinput
+\fi
+
+
 \RequirePackage{tikz}
 %\usetikzlibrary{decorations.markings}
 
