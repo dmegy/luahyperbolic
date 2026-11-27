@@ -131,7 +131,7 @@ Do it right there in your TeX file without having to include external files:
 
 \begin{codeandresult}
 \begin{luacode*}
-hyper.tikzBegin("scale=2")
+hyper.tikzBegin{scale=2}
 local P = complex(0.5,-0.2)
 local A = complex.exp_i(math.pi/20)
 for k=1,10 do
@@ -318,7 +318,7 @@ hyper.tikzEnd()
 \begin{codeandresult}
 \begin{luacode*}
 local function myTriangle(a, b, c, color)
-	hyper.tikzBegin("scale=1.4")
+	hyper.tikzBegin{scale=1.4}
 	local A, B, C = hyper.triangleWithAngles(a, b, c)
 	hyper.drawTriangle(A, B, C, color)
 	hyper.tikzEnd()
@@ -1318,7 +1318,7 @@ end
 
 \subsection{luahyperbolic}
 
-The luahyperbolic library consists of three submodules : luahyperbolic-core,  luahyperbolic-tikz and luahyperpolic-tilings. These three submodules are flattened in a single \texttt{hyper} global module. (The submodules are still available in three tables hyper.core, hyper.tikz and hyper.tilings if necessary.)
+The luahyperbolic library consists of three submodules : luahyperbolic-core,  luahyperbolic-tikz and luahyperpolic-tilings. These three submodules are flattened in a single \texttt{hyper} global module.
 
 Functions beginning with underscore are available in the module but should not be needed for normal use. Don't use them, they could become private in the future and not be available to users anymore.
 
@@ -1347,6 +1347,9 @@ Luahyperbolic is still in an early development phase.
 Changes and bug fixes are being made regularly.
 
 \begin{itemize}
+\item 2026-11-28: pictures are now sent to TeX at once by \verb+tikzEnd+ (no half-open picture after an error). New syntax \verb+tikzBegin{scale=3, options="rotate=90"}+; new functions \verb+tikzGetScale+, \verb+tikzPrintBuffer+, \verb+tikzGetCode+.
+\item 2026-11-27: drawing settings moved to the table \verb+tikzSettings+, replacing the uppercase constants. Tables \verb+hyper.core+, \verb+hyper.tikz+, \verb+hyper.tilings+ removed: everything is in \verb+hyper+.
+\item 2026-11-26: Fixed bugs with intersections. \verb+interLL+ now uses the Klein model.
 \item 2026-11-13: new version (v. 2026-11-13) submitted to CTAN.
 \item 2026-11-13: Bezier approximation for geodesics that are almost diameters.
 \item 2026-10-26: added \verb+logMap+.

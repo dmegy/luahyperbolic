@@ -91,10 +91,10 @@ end
     local options = "#4" 
     local parsedOptions = parseKeyValueString(options)
     local depth = tonumber(parsedOptions.depth) or 8
-    local scale = tonumber(parsedOptions.scale) or 3
+    local scale = tonumber(parsedOptions.scale)
     local color = parsedOptions.color or "black"
     local backgroundcolor = parsedOptions.backgroundcolor or "white"
-    hyper.tikzBegin("scale="..scale)
+    hyper.tikzBegin{scale = scale}
     hyper.tikzPrintf("\\fill[color=" .. backgroundcolor .."] (0,0) circle (1);")
     hyper.fillTilingFromAngles(math.pi/P, math.pi/Q, math.pi/R, depth,color)
     hyper.tikzEnd()
@@ -103,5 +103,5 @@ end
 
 
 
-
+\AtEndDocument{\directlua{hyper._tikzCheckBufferEmpty()}}
 % End of luahyperbolic.sty

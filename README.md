@@ -18,7 +18,7 @@ A minimal working example is (see `minimal_example.tex`in `examples/`) :
 \usepackage{luahyperbolic} %loads luacode package
 \begin{document}
 \begin{luacode*}
-hyper.tikzBegin("scale=2.5")
+hyper.tikzBegin{scale = 2.5}
 local P = complex(0.5,-0.2)
 local A = complex.exp_i(math.pi/10)
 for k=1,5 do hyper.drawLine(P, A^k, "teal") end

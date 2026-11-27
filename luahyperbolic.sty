@@ -1,7 +1,7 @@
 %===========================================================================
 % luahyperbolic.sty
 % LuaLaTeX package for hyperbolic geometry
-% Version : 2026/11/27
+% Version : 2026/11/28
 % Automatically generated from the following files:
 % - complex.lua
 % - luahyperbolic-core.lua
@@ -13,7 +13,7 @@
 %===========================================================================
 
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{luahyperbolic}[2026/11/27  Hyperbolic geometry package written in Lua.]
+\ProvidesPackage{luahyperbolic}[2026/11/28  Hyperbolic geometry package written in Lua.]
 
 \RequirePackage{iftex}
 \ifluatex
@@ -41,7 +41,7 @@
 \begin{luacode*}
 -- AUTO-GENERATED FILE
 -- DO NOT EDIT
--- TIMESTAMP : 2026/11/27 01:38:18
+-- TIMESTAMP : 2026/11/28 00:19:36
 
 -- internal modules
 local core
@@ -1348,20 +1348,21 @@ m.tikzSettings = {
 	pointRadius       = 0.02,          -- in picture units
 	angleMarkFactor   = 1/5,           -- fraction of the smallest distance
 	markingFont       = "footnotesize", -- font macro name, without backslash
-	clipDisk          = true,
+	-- default scale of pictures (radius of the disk, in TikZ units: cm by default).
+	-- Also the scale assumed when drawing in a tikzpicture of your own.
+	scale             = 3,
 }
 local settings = m.tikzSettings
 
-local TIKZ_BEGIN_DISK = [[
-\begin{scope}
-\clip (0,0) circle (1);
-]]
 
 
 function m._warning(msg)
-	texio.write_nl("[WARNING] " .. msg)
+	if texio then
+		texio.write_nl("[WARNING] " .. msg)
+	else
+		io.stderr:write("[WARNING] ", msg, "\n")
+	end
 end
-
 -- ========= HELPERS (EUCLIDEAN GEOM AND OTHER)
 
 local PI = 3.1415926535898
@@ -1416,75 +1417,166 @@ local function parse_points_with_options(...)
 end
 
 
--- ========== TikZ API 
-local pictureOptions = ""   -- options of the current tikzpicture, set by tikzBegin
-m.tikzBuffer = {}
-m.tikzNbPicturesExported = 0
+-- ========== TikZ API
+-- Drawing functions only append lines to a Lua buffer. Nothing reaches TeX
+-- before tikzEnd (or tikzPrintBuffer): if a Lua error occurs before,
+-- no half-open tikzpicture is left behind.
+--
+-- Two ways to use it:
+-- * tikzBegin{scale = 3, options = "rotate=90"} ... tikzEnd():
+--   the package writes the tikzpicture, clipped to the disk, with the boundary circle;
+-- * in a tikzpicture of your own (opened in LaTeX):
+--   draw, then tikzPrintBuffer() to insert the drawings where you are.
+--   In that case, set tikzSettings.scale to the scale of your picture.
+local pictureScale = nil    -- scale of the picture opened by tikzBegin, nil when no picture is open
+local pictureOptions = ""   -- other TikZ options of that picture, passed as is
+local buffer = {}           -- lines drawn and not yet sent to TeX
+local nbPicturesExported = 0
 
 
--- first and last lines of a picture (the picture is always clipped to the disk)
-local function tikzFirstLines()
-	return string.format(
-		"\\begin{tikzpicture}[%s]\n\\begin{scope}\n\\clip (0,0) circle (1);\n",
-		pictureOptions
-	)
-end
-
-local function tikzLastLines()
-	return "\\end{scope}\n"
-		.. "\\draw[" .. settings.boundaryOptions .. "] (0,0) circle (1);\n"
-		.. "\\end{tikzpicture}\n"
-end
-
--- sends a multi-line string to TeX, one line at a time
-local function texPrintLines(s)
-	for line in s:gmatch("[^\n]+") do
-		tex.print(line)
+local function texPrint(lines)
+	if tex and tex.print then  -- absent in pure Lua / texlua
+		tex.print(lines)
 	end
 end
 
+local function linesToString(lines)
+	if #lines == 0 then return "" end
+	return table.concat(lines, "\n") .. "\n"
+end
 
-function m.tikzBegin(options)
-	pictureOptions = options or "scale=3"
-	texPrintLines(tikzFirstLines())
-	m.tikzClearBuffer()
+-- true if a TikZ option string changes the scale (scale, xscale, yscale, x, y, cm)
+local function changesScale(options)
+	return options:find("%f[%w][xy]?scale%s*=") ~= nil
+		or options:find("%f[%w][xy]%s*=") ~= nil
+		or options:find("%f[%w]cm%s*=") ~= nil
+end
+
+-- what tikzEnd / tikzPrintBuffer would send now, as a table of lines
+local function currentLines()
+	if pictureScale == nil then
+		return table.move(buffer, 1, #buffer, 1, {})
+	end
+	-- picture opened by tikzBegin: always clipped to the disk
+	local options = "scale=" .. pictureScale
+	if pictureOptions ~= "" then
+		options = options .. ", " .. pictureOptions
+	end
+	local lines = {
+		"\\begin{tikzpicture}[" .. options .. "]",
+		"\\begin{scope}",
+		"\\clip (0,0) circle (1);",
+	}
+	table.move(buffer, 1, #buffer, #lines + 1, lines)
+	lines[#lines + 1] = "\\end{scope}"
+	lines[#lines + 1] = "\\draw[" .. settings.boundaryOptions .. "] (0,0) circle (1);"
+	lines[#lines + 1] = "\\end{tikzpicture}"
+	return lines
+end
+
+
+--- opens a picture.
+-- params (optional table):
+--   scale   : positive number, default tikzSettings.scale
+--   options : other TikZ options of the tikzpicture (string), default ""
+-- Example: hyper.tikzBegin{scale = 4, options = "rotate=190"}
+function m.tikzBegin(params)
+	params = params or {}
+	core._assert(type(params) == "table",
+		'tikzBegin expects a table, e.g. tikzBegin{scale = 3, options = "rotate=90"}')
+	for key in pairs(params) do
+		core._assert(key == "scale" or key == "options",
+			"tikzBegin: unknown key '" .. tostring(key) .. "' (expected: scale, options)")
+	end
+	local scale = params.scale or settings.scale
+	core._assert(type(scale) == "number" and scale > 0, "tikzBegin: scale must be a positive number")
+	local options = params.options or ""
+	core._assert(type(options) == "string", "tikzBegin: options must be a string")
+	if changesScale(options) then
+		m._warning("tikzBegin: give the scale with the 'scale' key, not in 'options' (Lua would not know it)")
+	end
+
+	if pictureScale ~= nil then
+		m._warning("tikzBegin: previous picture was not closed by tikzEnd, discarding it")
+	elseif #buffer > 0 then
+		m._warning("tikzBegin: discarding " .. #buffer
+			.. " line(s) drawn outside tikzBegin/tikzEnd and never sent by tikzPrintBuffer")
+	end
+	pictureScale, pictureOptions = scale, options
+	buffer = {}
+end
+
+
+--- scale of the current picture (tikzSettings.scale if no picture was opened by tikzBegin)
+function m.tikzGetScale()
+	return pictureScale or settings.scale
+end
+
+
+function m.tikzPrintf(fmt, ...)
+	buffer[#buffer + 1] = string.format(fmt, ...)
 end
 
 
 function m.tikzClearBuffer()
-	m.tikzBuffer = {}
+	-- erases what has been drawn so far (the picture, if any, stays open)
+	buffer = {}
+end
+
+
+--- TikZ code that tikzEnd (or tikzPrintBuffer) would send now
+function m.tikzGetCode()
+	return linesToString(currentLines())
 end
 
 
 function m.tikzExport(filename)
 	-- works even without filename, for automated exports
-	m.tikzNbPicturesExported = m.tikzNbPicturesExported+1
-	filename = filename or "hyper_picture_" ..m.tikzNbPicturesExported .. ".tikz"
-	local f = io.open(filename, "w")
-	f:write(tikzFirstLines())
-	for _, line in ipairs(m.tikzBuffer) do
-	  f:write(line, "\n")
-	end
-	f:write(tikzLastLines())
+	-- doesn't close the picture: can be used to export different steps of the same picture
+	nbPicturesExported = nbPicturesExported + 1
+	filename = filename or ("hyper_picture_" .. nbPicturesExported .. ".tikz")
+	local f = assert(io.open(filename, "w"))
+	f:write(m.tikzGetCode())
 	f:close()
-	-- doesn't clear buffer, do it manually if wanted
-	-- can be used to export different steps of the same picture
 end
 
 
 function m.tikzEnd(filename)
-	texPrintLines(tikzLastLines())
+	core._assert(pictureScale ~= nil,
+		"tikzEnd: no picture opened by tikzBegin (in your own tikzpicture, use tikzPrintBuffer)")
 	if filename ~= nil then
 		m.tikzExport(filename)
 	end
-	m.tikzClearBuffer()
+	local lines = currentLines()
+	pictureScale, pictureOptions, buffer = nil, "", {}
+	texPrint(lines)
+	return linesToString(lines)
 end
 
-function m.tikzPrintf(fmt, ...)
-	local line = string.format(fmt, ...)
-    tex.print(line)
-    table.insert(m.tikzBuffer, line)
+
+--- sends the drawings to TeX as they are (no tikzpicture, no clipping), then empties the buffer.
+-- For users who open and close their own tikzpicture.
+function m.tikzPrintBuffer()
+	core._assert(pictureScale == nil,
+		"tikzPrintBuffer: a picture was opened by tikzBegin, close it with tikzEnd")
+	local lines = buffer
+	buffer = {}
+	texPrint(lines)
+	return linesToString(lines)
 end
+
+
+-- called at the end of the document by the .sty
+function m._tikzCheckBufferEmpty()
+	if pictureScale ~= nil then
+		m._warning("a picture opened by tikzBegin was never closed by tikzEnd")
+	elseif #buffer > 0 then
+		m._warning(#buffer .. " line(s) drawn but never sent to TeX (missing tikzPrintBuffer?)")
+	end
+end
+
+
+
 
 function m.tikzDefineNodes(table)
 	-- table of complex numbers
@@ -2288,10 +2380,10 @@ end
     local options = "#4" 
     local parsedOptions = parseKeyValueString(options)
     local depth = tonumber(parsedOptions.depth) or 8
-    local scale = tonumber(parsedOptions.scale) or 3
+    local scale = tonumber(parsedOptions.scale)
     local color = parsedOptions.color or "black"
     local backgroundcolor = parsedOptions.backgroundcolor or "white"
-    hyper.tikzBegin("scale="..scale)
+    hyper.tikzBegin{scale = scale}
     hyper.tikzPrintf("\\fill[color=" .. backgroundcolor .."] (0,0) circle (1);")
     hyper.fillTilingFromAngles(math.pi/P, math.pi/Q, math.pi/R, depth,color)
     hyper.tikzEnd()
@@ -2300,5 +2392,5 @@ end
 
 
 
-
+\AtEndDocument{\directlua{hyper._tikzCheckBufferEmpty()}}
 % End of luahyperbolic.sty

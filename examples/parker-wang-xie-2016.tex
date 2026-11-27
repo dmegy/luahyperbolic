@@ -73,7 +73,7 @@ local polygon = {}
 for k=1,10 do
 	table.insert(polygon, hyper.rotation(A,k*PI/5)(C))
 end
-hyper.tikzBegin("scale=4,rotate=190")
+hyper.tikzBegin{scale=4,options="rotate=190"}
 for i=1,10 do
 	hyper.drawSegment(A, polygon[i])
 	hyper.drawSegment(polygon[i], polygon[i%10+1], "very thick")

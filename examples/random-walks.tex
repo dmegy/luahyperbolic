@@ -39,7 +39,7 @@ for i=1,N do
 		end
 	end
 	local mycolor = "red!" .. math.round(100*i/N).. "!blue"
-	hyper.tikzBegin("scale=2")
+	hyper.tikzBegin{scale=2}
 	hyper.drawPolylineFromTable(points, mycolor)
 	hyper.drawPoint(0)
 	hyper.tikzEnd()

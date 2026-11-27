@@ -13,7 +13,7 @@ local e1, e2 = hyper.endpointsAngleBisector(AA,A,B)
 local f1, f2 = hyper.endpointsAngleBisector(A,B,BB)
 local I_C = hyper.interLL(e1, e2, f1, f2) -- can be nil !
 
-hyper.tikzBegin("scale=6")
+hyper.tikzBegin{scale=6}
 hyper.drawLine(C,A,"gray,dashed")
 hyper.drawLine(C,B,"gray,dashed")
 hyper.drawLine(e1,e2,"red")
