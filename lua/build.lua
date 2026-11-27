@@ -71,11 +71,6 @@ local api_code = [[
 -- public API
 hyper = {}
 
--- structured access
-hyper.core = core
-hyper.tikz = tikz
-hyper.tilings = tilings
-
 local function merge(dst, src)
   for k,v in pairs(src) do
     dst[k] = v
