@@ -14,7 +14,6 @@
 
 local complex = require("complex")
 local m = {}
-m.module = "hyper"
 
 -- ================ MESSAGES =====================
 

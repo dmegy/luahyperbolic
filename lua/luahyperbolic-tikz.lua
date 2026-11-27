@@ -18,40 +18,33 @@ local complex = require("complex")
 local core = require("luahyperbolic-core")
 local m = {}
 
-m.module = "luahyperbolic-tikz"
+-- ========= SETTINGS (modifiable by the user) =========
+-- Usage: hyper.tikzSettings.geodesicOptions = "thick, blue"
+-- Never replace this table (m.tikzSettings = {...}): only modify its fields.
+m.tikzSettings = {
+	-- TikZ options (contents of the brackets in \draw[...])
+	geodesicOptions   = "black",
+	circleOptions     = "black",
+	horocycleOptions  = "black",
+	hypercycleOptions = "black",
+	angleOptions      = "black",
+	labelOptions      = "above left",
+	pointOptions      = "white, draw=black",
+	boundaryOptions   = "very thick, black",
+	fillCircleOptions = "gray",
+	-- other drawing settings
+	pointRadius       = 0.02,          -- in picture units
+	angleMarkFactor   = 1/5,           -- fraction of the smallest distance
+	markingFont       = "footnotesize", -- font macro name, without backslash
+	clipDisk          = true,
+}
+local settings = m.tikzSettings
 
-m.TIKZ_CLIP_DISK = true -- can be modified by user.
-m.TIKZ_BEGIN_DISK = [[
+local TIKZ_BEGIN_DISK = [[
 \begin{scope}
 \clip (0,0) circle (1);
 ]]
-m.TIKZ_MAX_EXTENT = 576
-m.GEODESIC_STYLE = "black"
-m.CIRCLE_STYLE = "black"
-m.HOROCYCLE_STYLE = "black"
-m.HYPERCYCLE_STYLE = "black"
-m.ANGLE_STYLE = "black"
-m.MARKING_STYLE = "black"
-m.LABEL_STYLE = "above left"
-m.DRAW_POINT_RADIUS = 0.02
-m.DRAW_POINT_STYLE = "white, draw=black"
-m.DRAW_ANGLE_DIST = 1/5
-m.MARKING_SIZE = "footnotesize"
-m.BOUNDARY_CIRCLE_STYLE = "very thick, black"
 
-local default_options = {}
-
-m.options = default_options
-
-function m.options.reset()
-	m.options = default_options
-end
-
--- ========= REDEFINE ERROR (TeX error) 
-
-function m._error(msg)
-	tex.error("Package " .. m.module .. " Error ", { msg })
-end
 
 function m._warning(msg)
 	texio.write_nl("[WARNING] " .. msg)
@@ -112,31 +105,37 @@ end
 
 
 -- ========== TikZ API 
-
-m.tikzpictureOptions = ""
+local pictureOptions = ""   -- options of the current tikzpicture, set by tikzBegin
 m.tikzBuffer = {}
 m.tikzNbPicturesExported = 0
 
 
-function m.tikzGetFirstLines()
-	local firstLines = string.format(
-		"\\begin{tikzpicture}[%s]\n",
-		m.tikzpictureOptions
+-- first and last lines of a picture (the picture is always clipped to the disk)
+local function tikzFirstLines()
+	return string.format(
+		"\\begin{tikzpicture}[%s]\n\\begin{scope}\n\\clip (0,0) circle (1);\n",
+		pictureOptions
 	)
-	if m.TIKZ_CLIP_DISK then
-		firstLines = firstLines .. m.TIKZ_BEGIN_DISK
-	end
-	return firstLines
 end
 
-function m.tikzBegin(options)
-	-- without drawing circle and clipping disk
-	m.tikzpictureOptions = options or "scale=3"
-	for line in m.tikzGetFirstLines():gmatch("[^\n]+") do
+local function tikzLastLines()
+	return "\\end{scope}\n"
+		.. "\\draw[" .. settings.boundaryOptions .. "] (0,0) circle (1);\n"
+		.. "\\end{tikzpicture}\n"
+end
+
+-- sends a multi-line string to TeX, one line at a time
+local function texPrintLines(s)
+	for line in s:gmatch("[^\n]+") do
 		tex.print(line)
 	end
-	m.tikzClearBuffer()
+end
 
+
+function m.tikzBegin(options)
+	pictureOptions = options or "scale=3"
+	texPrintLines(tikzFirstLines())
+	m.tikzClearBuffer()
 end
 
 
@@ -150,13 +149,11 @@ function m.tikzExport(filename)
 	m.tikzNbPicturesExported = m.tikzNbPicturesExported+1
 	filename = filename or "hyper_picture_" ..m.tikzNbPicturesExported .. ".tikz"
 	local f = io.open(filename, "w")
-	f:write(m.tikzGetFirstLines())
+	f:write(tikzFirstLines())
 	for _, line in ipairs(m.tikzBuffer) do
 	  f:write(line, "\n")
 	end
-	f:write("\\end{scope}\n")
-	f:write("\\draw[".. m.BOUNDARY_CIRCLE_STYLE .."] (0,0) circle (1);\n")
-	f:write("\\end{tikzpicture}\n")
+	f:write(tikzLastLines())
 	f:close()
 	-- doesn't clear buffer, do it manually if wanted
 	-- can be used to export different steps of the same picture
@@ -164,15 +161,12 @@ end
 
 
 function m.tikzEnd(filename)
-	tex.print("\\end{scope}")
-	tex.print("\\draw[".. m.BOUNDARY_CIRCLE_STYLE .."] (0,0) circle (1);")
-	tex.print("\\end{tikzpicture}")
+	texPrintLines(tikzLastLines())
 	if filename ~= nil then
 		m.tikzExport(filename)
 	end
 	m.tikzClearBuffer()
 end
-
 
 function m.tikzPrintf(fmt, ...)
 	local line = string.format(fmt, ...)
@@ -193,20 +187,20 @@ end
 
 
 function m.drawPoint(z, options)
-    options = options or m.DRAW_POINT_STYLE
+    options = options or settings.pointOptions
     -- accept nil point (circumcenter can be nil)
     if z == nil then
         m._warning("drawPoint : point is nil, aborting")
         return
     end
     z = core._coerce_assert_in_closed_disk(z)
-    m.tikzPrintf("\\fill[%s] (%f,%f) circle (%f);", options, z.re, z.im, m.DRAW_POINT_RADIUS)
+    m.tikzPrintf("\\fill[%s] (%f,%f) circle (%f);", options, z.re, z.im, settings.pointRadius)
 end
 
 
 function m.drawPoints(...)
 	local points, options = parse_points_with_options(...)
-	options = options or m.DRAW_POINT_STYLE
+	options = options or settings.pointOptions
 
 	for i = 1, #points do
 		m.drawPoint(points[i], options)
@@ -229,7 +223,7 @@ end
 -- ========== DRAW LINES, SEGMENTS ETC ==========
 
 function m.drawSegment(z, w, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	z,w = complex.coerce(z,w)
 	core._assert(z:isNot(w), "points must be distinct")
 	local shape = m.tikz_shape_segment(z,w)
@@ -237,7 +231,7 @@ function m.drawSegment(z, w, options)
 end
 
 function m.markSegment(z, w, markString)
-	local size = m.MARKING_SIZE
+	local size = settings.markingFont
 	z,w = complex.coerce(z,w)
 	core._assert(z:isNot(w), "points must be distinct")
 	local shape = m.tikz_shape_segment(z,w)
@@ -317,7 +311,7 @@ end
 
 
 function m.drawLine(a, b, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 
 	a, b = core._coerce_assert_in_closed_disk(a,b)
 	core._assert(not a:isNear(b), "drawLine : points must be distinct")
@@ -329,7 +323,7 @@ end
 
 
 function m.drawLinesFromTable(pairs, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	for _, pair in ipairs(pairs) do
 		m.drawLine(pair[1], pair[2], options)
 	end
@@ -337,7 +331,7 @@ end
 
 function m.drawPerpendicularThrough(P,A,B,options)
 	-- perpendicular through P to geodesic (A,B)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	P, A, B = core._coerce_assert_in_closed_disk(P, A, B)
 	core._assert(A:isNot(B), "A and B must be distinct")
 	local H = core.projection(A,B)(P)
@@ -349,7 +343,7 @@ end
 
 
 function m.drawPerpendicularBisector(A, B, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	A, B = core._coerce_assert_in_closed_disk(A, B)
 
 	core._assert(A:isNot(B), "drawPerpendicularBisector: A and B must be distinct")
@@ -359,7 +353,7 @@ function m.drawPerpendicularBisector(A, B, options)
 end
 
 function m.drawAngleBisector(A, O, B, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	A, O, B = core._coerce_assert_in_closed_disk(A, O, B)
 
 	core._assert(complex.distinct(O,A) and complex.distinct(O,B),
@@ -371,7 +365,7 @@ end
 
 --- Draw a hyperbolic ray from two points: start at p1, through p2
 function m.drawRayFromPoints(p1, p2, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	local _, e2 = core.endpoints(p1, p2) -- e2 is the "ahead" endpoint
 	m.drawSegment(p1, e2, options)
 end
@@ -380,7 +374,7 @@ m.drawRay = m.drawRayFromPoints
 
 --- Draw a hyperbolic ray from a start point p along a tangent vector v
 function m.drawRayFromVector(p, v, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	p = core._coerce_assert_in_disk(p)
 	-- TODO : allow point at infinity (check vector direction) FIX/TEST
 	local q = core.expMap(p)(v) -- move along v in hyperbolic space
@@ -389,7 +383,7 @@ function m.drawRayFromVector(p, v, options)
 end
 
 function m.drawLineFromVector(p, v, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	-- TODO : allow point at infinity
 	local q = core.expMap(p)(v) -- move along v in hyperbolic space
 	m.drawLine(p, q, options)
@@ -397,7 +391,7 @@ end
 
 function m.drawTangentAt(center, point, options)
 	-- draw tangent line of circle of center 'center' passing through 'point'
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	center, point = core._coerce_assert_in_disk(center, point)
 	local Q = core.rotation(point, PI / 2)(center)
 	m.drawLine(point, Q, options)
@@ -461,7 +455,7 @@ end
 
 function m.drawPolylineFromTable(points, options)
 	core._assert(#points >= 2, "drawPolylineFromTable expects at least 2 points, got " .. #points)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	points = {complex.coerce(table.unpack(points))}
 
 	local shape = m.tikz_shape_segment(points[1], points[2])
@@ -482,7 +476,7 @@ end
 
 function m.drawPolygonFromTable(points, options)
 	core._assert(#points >= 2, "drawPolygonFromTable expects at least 2 points, got " .. #points)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	points = {complex.coerce(table.unpack(points))}
 	
 	local shape = m.tikz_shape_segment(points[1], points[2])
@@ -511,7 +505,7 @@ function m.drawTriangle(...)
 end
 
 function m.drawRegularPolygon(center, point, nbSides, options)
-	options = options or m.GEODESIC_STYLE
+	options = options or settings.geodesicOptions
 	core._assert(nbSides>1, "drawRegularPolygon : expects >=2 sides, got " .. nbSides)
 	core._assert_in_disk(center)
 	core._assert_in_disk(point)
@@ -528,17 +522,16 @@ end
 -- ========== DRAW CIRCLES, SEMICIRCLES, ARCS ==========
 
 function m.drawCircle(z0, r, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	z0 = core._coerce_assert_in_disk(z0)
 	local c, R = core._circle_to_euclidean(z0, r)
 
 	m.tikzPrintf("\\draw[%s] (%f,%f) circle (%f);", options, c.re, c.im, R)
 end
 
-m.options.fillCircle = "gray"
 
 function m.fillCircle(z0, r, options)
-	options = options or m.options.fillCircle
+	options = options or settings.fillCircleOptions
 	z0 = core._coerce_assert_in_disk(z0)
 	local c, R = core._circle_to_euclidean(z0, r)
 
@@ -547,14 +540,14 @@ end
 
 
 function m.drawCircleThrough(center, point, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	center, point = core._coerce_assert_in_disk(center, point)
 	local r = core.distance(center, point)
 	m.drawCircle(center, r, options)
 end
 
 function m.drawIncircle(A, B, C, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	A, B, C = core._coerce_assert_in_disk(A, B, C)
 	local I = core.triangleIncenter(A, B, C)
 	local a = core.projection(B, C)(I)
@@ -562,7 +555,7 @@ function m.drawIncircle(A, B, C, options)
 end
 
 function m.drawCircumcircle(A, B, C, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	A, B, C = core._coerce_assert_in_disk(A, B, C)
 	local O = core.triangleCircumcenter(A, B, C)
 	if O ~= nil then
@@ -575,7 +568,7 @@ end
 
 
 function m.drawArc(O, A, B, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	O, A, B = core._coerce_assert_in_disk(O, A, B)
 
 	-- Check points are on same hyperbolic circle
@@ -602,7 +595,7 @@ function m.drawArc(O, A, B, options)
 end
 
 function m.drawSemicircle(center, startpoint, options)
-	options = options or m.CIRCLE_STYLE
+	options = options or settings.circleOptions
 	local endpoint = (core.symmetry(center))(startpoint)
 	m.drawArc(center, startpoint, endpoint, options)
 end
@@ -614,7 +607,7 @@ end
 -- ========== HOROCYCLES AND HYPERCYCLES
 
 function m.drawHorocycle(idealPoint, point, options)
-	options = options or m.HOROCYCLE_STYLE
+	options = options or settings.horocycleOptions
 
 	core._assert(complex.isClose(complex.abs(idealPoint), 1), "drawHorocycle: ideal point must be on unit circle")
 	core._assert(core._in_disk(point), "drawHorocycle: second point must be in disk")
@@ -633,7 +626,7 @@ end
 
 
 function m.drawHypercycleThrough(P, A, B, options)
-	options = options or m.HYPERCYCLE_STYLE
+	options = options or settings.hypercycleOptions
 	P, A, B = complex.coerce(P, A, B)
 	if not A:isUnit() or not B:isUnit() then
 		A, B = core.endpoints(A, B)
@@ -652,8 +645,8 @@ end
 -- ========== DRAW ANGLES, RIGHT ANGLES
 
 function m.drawAngle(A, O, B, options, distFactor)
-	distFactor = distFactor or m.DRAW_ANGLE_DIST
-	options = options or m.ANGLE_STYLE
+	distFactor = distFactor or settings.angleMarkFactor
+	options = options or settings.angleOptions
 	core._assert_in_disk(A)
 	core._assert_in_disk(O)
 	core._assert_in_disk(B)
@@ -669,8 +662,8 @@ end
 
 function m.drawRightAngle(A, O, B, options, distFactor)
 	-- assumes angle(AOB) = +90 deg !
-	distFactor = distFactor or m.DRAW_ANGLE_DIST
-	options = options or m.ANGLE_STYLE
+	distFactor = distFactor or settings.angleMarkFactor
+	options = options or settings.angleOptions
 	core._assert_in_disk(A)
 	core._assert_in_disk(O)
 	core._assert_in_disk(B)
@@ -699,7 +692,7 @@ end
 
 
 function m.labelPoint(z, label, options)
-	options = options or m.LABEL_STYLE
+	options = options or settings.labelOptions
 	-- accept nil point (circumcenter can be nil)
 	if z == nil then
 		m._warning("labelPoint : point is nil, aborting")
@@ -712,7 +705,7 @@ function m.labelPoints(...)
 	-- always above left ! 
 	local args = { ... }
 	local n = #args
-	local options = m.LABEL_STYLE -- default : "above left"
+	local options = settings.labelOptions -- default : "above left"
 
 	if n >= 3 and type(args[n]) == "string" and (n % 2 == 1) then
 		options = args[n]
@@ -727,7 +720,7 @@ function m.labelPoints(...)
 end
 
 function m.labelSegment(A, B, label, options)
-	options = options or m.LABEL_STYLE
+	options = options or settings.labelOptions
 	local midpoint = core.midpoint(A, B)
 	m.labelPoint(midpoint, label,options)
 end

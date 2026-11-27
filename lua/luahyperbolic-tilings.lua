@@ -19,7 +19,6 @@ local core = require("luahyperbolic-core")
 local tikz = require("luahyperbolic-tikz")
 local m = {}
 
-m.module = "luahyperbolic-tilings"
 
 -- for quantization (geodesic propagation)
 m.QUANTIZATION_SCALE = 1e9
@@ -144,7 +143,7 @@ function m.fillTilingFromTriangle(A, B, C, depth, options)
 end
 
 function m.drawTilingFromTriangle(A, B, C, depth, options)
-    options = options or tikz.GEODESIC_STYLE
+    options = options or tikz.tikzSettings.geodesicOptions
     local geodesics = {
         {core.endpoints(A,B)},
         {core.endpoints(B,C)},

@@ -645,15 +645,26 @@ Users should write \TikZ{} directly in the picture as above with \texttt{tikzPri
  
 \subsection{Modifying default styles}
 
-The drawing default styles are defined in Lua constants that the user can modify. Keys and default values include:
+
+The default options used by the drawing functions are stored in the table \texttt{hyper.tikzSettings}.
+Modify its fields, but never replace the table itself. Keys and default values:
 \begin{lstlisting}[language=Lua]
-hyper.LABEL_STYLE = "above left"
-hyper.DRAW_POINT_RADIUS = 0.02
-hyper.DRAW_POINT_STYLE = "white, draw=black"
-hyper.BOUNDARY_CIRCLE_STYLE = "very thick, black"
+hyper.tikzSettings.geodesicOptions   = "black"
+hyper.tikzSettings.circleOptions     = "black"
+hyper.tikzSettings.horocycleOptions  = "black"
+hyper.tikzSettings.hypercycleOptions = "black"
+hyper.tikzSettings.angleOptions      = "black"
+hyper.tikzSettings.labelOptions      = "above left"
+hyper.tikzSettings.pointOptions      = "white, draw=black"
+hyper.tikzSettings.boundaryOptions   = "very thick, black"
+hyper.tikzSettings.fillCircleOptions = "gray"
+hyper.tikzSettings.pointRadius       = 0.02
+hyper.tikzSettings.angleMarkFactor   = 1/5
+hyper.tikzSettings.markingFont       = "footnotesize"
+hyper.tikzSettings.clipDisk          = true
 \end{lstlisting}
 
-For a complete list, see the source file \verb+luahyperbolic-tikz.lua+
+Keys ending in \texttt{Options} are \TikZ{} options, as written between the brackets of \verb+\draw[...]+.
 
 \section{Defining points}
 
